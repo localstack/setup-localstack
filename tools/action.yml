@@ -10,12 +10,20 @@ inputs:
 runs:
   using: "composite"
   steps:
-    - name: Start LocalStack
+    - name: Install tools
       run: |
         pip install --upgrade pip
         which localstack > /dev/null || pip install localstack
         if [ "$INSTALL_AWSLOCAL" = true ]; then
-          which awslocal > /dev/null || pip install awscli-local[ver1]
+          if ! which awslocal > /dev/null; then
+            # Install into an isolated venv: distro-packaged botocore (e.g. on Ubuntu runners)
+            # lacks botocore.vendored, which awscli v1 imports.
+            if command -v pipx > /dev/null; then
+              pipx install "awscli-local[ver1]"
+            else
+              pip install "awscli-local[ver1]"
+            fi
+          fi
         fi
       shell: bash
       env:
