@@ -6,8 +6,8 @@
 A GitHub Action to setup [LocalStack](https://github.com/localstack/localstack) on your GitHub Actions runner workflow by:
 
 - Pulling a specific version of the LocalStack Docker Image into the GitHub Action runner.
-- Configuring the [LocalStack CLI](https://docs.localstack.cloud/get-started/#localstack-cli) to launch the Docker container with an optional Auth Token for pro usage.
-- Installing [LocalStack AWS CLI](https://github.com/localstack/awscli-local), a thin wrapper around the `aws` command line interface for use with LocalStack to run integration tests over AWS services.
+- Installing and configuring [`lstk`](https://docs.localstack.cloud/aws/developer-tools/running-localstack/lstk/), the LocalStack CLI, to launch the Docker container with your Auth Token.
+- Running AWS CLI commands against LocalStack with `lstk aws` (uses the `aws` CLI preinstalled on GitHub-hosted runners).
 - Export/import [LocalStack state](https://docs.localstack.cloud/user-guide/state-management/export-import-state/) as an artifact
 - Save/load [LocalStack Cloud Pods](https://docs.localstack.cloud/user-guide/state-management/cloud-pods/)
 - Start/stop a [LocalStack Ephemeral Instance](https://docs.localstack.cloud/user-guide/cloud-sandbox/ephemeral-instance/) _(PREVIEW)_
@@ -23,7 +23,6 @@ A GitHub Action to setup [LocalStack](https://github.com/localstack/localstack) 
   uses: LocalStack/setup-localstack@v0.3.2
   with:
     image-tag: 'latest'
-    install-awslocal: 'true'
   env:
     LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
 ```
@@ -36,7 +35,6 @@ A GitHub Action to setup [LocalStack](https://github.com/localstack/localstack) 
   uses: LocalStack/setup-localstack@v0.3.2
   with:
     skip-startup: 'true'
-    install-awslocal: 'true'
 
 ...
 
@@ -48,11 +46,10 @@ A GitHub Action to setup [LocalStack](https://github.com/localstack/localstack) 
     LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
 ```
 
-### Use a locally cached image (skip the pull)
+### Use a locally cached image
 If you restore the LocalStack image from a CI cache (or bake it into a
-self-hosted runner), set `skip-pull: 'true'` to avoid re-pulling it from the
-registry. The image must already be present locally — otherwise LocalStack
-start will pull it as usual.
+self-hosted runner), load it before starting LocalStack. `lstk` always checks
+the registry for the image and falls back to the local copy if the pull fails.
 ```yml
 - name: Restore cached LocalStack image
   uses: actions/cache@v4
@@ -63,11 +60,10 @@ start will pull it as usual.
 - name: Load the cached image
   run: docker load -i /tmp/localstack-image.tar
 
-- name: Start LocalStack without pulling
+- name: Start LocalStack
   uses: LocalStack/setup-localstack@v0.3.2
   with:
     image-tag: '3.2.0'
-    skip-pull: 'true'
   env:
     LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
 ```
@@ -77,7 +73,6 @@ start will pull it as usual.
 - name: Save LocalStack State
   uses: LocalStack/setup-localstack@v0.3.2
   with:
-    install-awslocal: 'true'
     state-backend: cloud-pods
     state-action: save
     state-name: my-cloud-pod
@@ -91,7 +86,6 @@ start will pull it as usual.
 - name: Start LocalStack and Load State
   uses: LocalStack/setup-localstack@v0.3.2
   with:
-    install-awslocal: 'true'
     state-backend: cloud-pods
     state-action: load
     state-name: my-cloud-pod
@@ -139,11 +133,12 @@ with:
 | `github-token`          | Github token used to create PR comments |  |
 | `image-tag`        | Tag of the LocalStack Docker image to use                                        | `latest` |
 | `include-preview`          | Whether to include the created Ephemeral Instance URL in the PR comment | `false` |
-| `install-awslocal` | Whether to install the `awslocal` CLI into the build environment                 | `true`   |
+| `install-awslocal` | Deprecated, has no effect. Use `lstk aws` instead of `awslocal`. | `false`   |
 | `lifetime`         | How long an ephemeral instance should live                                       | 30       |
 | `preview-cmd`          | Command(s) used to create a Ephemeral Instance of the PR (can use `$AWS_ENDPOINT_URL`) |  |
 | `skip-ephemeral-stop`        | Skip stopping LocalStack Ephemeral Instance | `false`  |
 | `skip-startup`     | Explicitly prevent LocalStack start up, only installs CLI(s). Recommended to manage state later on in the pipeline or start up an ephemeral instance. | `false`  |
+| `skip-pull`        | Deprecated, has no effect. `lstk` falls back to a locally present image when the pull fails. | `false`  |
 | `skip-wait`        | Skip waiting for LocalStack to start up | `false`  |
 | `state-action`     | Valid values are `load`, `save`, `start`, `stop`, `''` (empty, don't manage state). Values `start`/`stop` only usable with app previews.  | `''` |
 | `state-backend`    | Either store the state of LocalStack locally, as a Cloud Pod or start an Ephemeral Instance. Valid values are `cloud-pods`, `ephemeral` or `local`. Use this option in unison with `state-action` to control behaviour. | `cloud-pods`  |
@@ -166,7 +161,6 @@ jobs:
         uses: LocalStack/setup-localstack@v0.3.2
         with:
           image-tag: 'latest'
-          install-awslocal: 'true'
           configuration: DEBUG=1
           state-backend: cloud-pods
           state-action: load
@@ -176,8 +170,8 @@ jobs:
 
       - name: Run Tests against LocalStack
         run: |
-          awslocal s3 mb s3://test
-          awslocal s3 ls
+          lstk aws s3 mb s3://test
+          lstk aws s3 ls
           echo "Test Execution complete!"
 
       - name: Save LocalStack State

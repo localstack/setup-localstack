@@ -1,31 +1,27 @@
 name: 'Install Localstack tools'
-description: 'Installs `localstack` and optionally `awslocal` CLI'
+description: 'Installs the `lstk` CLI'
 
 inputs:
   install-awslocal:
-    description: 'Whether to install the `awslocal` CLI into the environment'
-    required: true
-    default: 'true'
+    description: 'Deprecated, no effect. Use `lstk aws` instead of `awslocal`.'
+    required: false
+    default: 'false'
 
 runs:
   using: "composite"
   steps:
     - name: Install tools
       run: |
-        pip install --upgrade pip
-        which localstack > /dev/null || pip install localstack
-        if [ "$INSTALL_AWSLOCAL" = true ]; then
-          if ! which awslocal > /dev/null; then
-            # Install into an isolated venv: distro-packaged botocore (e.g. on Ubuntu runners)
-            # lacks botocore.vendored, which awscli v1 imports.
-            if command -v pipx > /dev/null; then
-              pipx install "awscli-local[ver1]"
-            else
-              pip install "awscli-local[ver1]"
-            fi
+        if ! command -v lstk > /dev/null; then
+          if command -v npm > /dev/null; then
+            npm install -g @localstack/lstk
+          elif command -v brew > /dev/null; then
+            brew install localstack/tap/lstk
+          else
+            echo "ERROR: neither npm nor brew is available to install lstk."
+            echo "Install lstk before this step: https://github.com/localstack/lstk#binaries"
+            exit 1
           fi
         fi
+        lstk --version
       shell: bash
-      env:
-        INSTALL_AWSLOCAL: "${{ inputs.install-awslocal }}"
-

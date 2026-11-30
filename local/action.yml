@@ -35,10 +35,15 @@ runs:
     - run: |
         if [ "$ACTION" = "save" ]; then
           echo "Saving State $NAME"
-          localstack state export ${NAME}.zip
+          lstk --non-interactive save "./${NAME}.snapshot"
         elif [ "$ACTION" = "load" ]; then
           echo "Loading State $NAME"
-          localstack state import ${NAME}.zip
+          # Artifacts saved by earlier versions of this action contain ${NAME}.zip
+          if [ -f "./${NAME}.snapshot" ]; then
+            lstk --non-interactive load "./${NAME}.snapshot"
+          else
+            lstk --non-interactive load "./${NAME}.zip"
+          fi
         else
           echo "Invalid action: $ACTION"
           exit 1
@@ -53,4 +58,4 @@ runs:
       if: ${{ inputs.action == 'save' }}
       with:
         name: ${{ inputs.name }}
-        path: ./${{ inputs.name }}.zip
+        path: ./${{ inputs.name }}.snapshot

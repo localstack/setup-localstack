@@ -12,9 +12,10 @@ inputs:
     required: true
     default: 'latest'
   install-awslocal:
-    description: 'Whether to install the `awslocal` CLI into the environment'
-    required: true
-    default: 'true'
+    description: 'Deprecated, no effect. Use `lstk aws` instead of `awslocal`.'
+    required: false
+    default: 'false'
+    deprecationMessage: 'install-awslocal has no effect: awslocal is no longer installed. Use `lstk aws` instead.'
   use-pro:
     description: 'Deprecated. Whether to use LocalStack Pro (requires a valid CI Auth Token)'
     required: false
@@ -49,9 +50,10 @@ inputs:
     required: false
     default: 'false'
   skip-pull:
-    description: 'Skip pulling the LocalStack Docker image. Use when the image is already present locally (e.g. restored from a CI cache via `docker load`).'
+    description: 'Deprecated, no effect. `lstk start` always checks the registry and falls back to a locally present image (e.g. restored from a CI cache via `docker load`) if the pull fails.'
     required: false
     default: 'false'
+    deprecationMessage: 'skip-pull has no effect since the action uses lstk, which falls back to a locally present image when the pull fails.'
   skip-ephemeral-stop:
     description: 'Skip stopping LocalStack Ephemeral Instance'
     required: false
@@ -106,10 +108,6 @@ runs:
       if: ${{ inputs.skip-startup == 'true' || inputs.state-backend == 'ephemeral' || inputs.state-action == 'save' }}
       with:
         uses: ${{ env.GH_ACTION_ROOT }}/tools
-        with: |-
-          {
-            "install-awslocal": ${{ toJSON(inputs.install-awslocal) }},
-          }
 
     - name: Start Localstack
       uses: jenseng/dynamic-uses@8bc24f0360175e710da532c4d19eafdbed489a06 # v1
@@ -118,11 +116,9 @@ runs:
         # now we can dynamically determine sub-action path 🥳
         uses: ${{ env.GH_ACTION_ROOT }}/startup
         # the `with` needs to be converted to a valid json string
-        # keeping in there install-awslocal for backward compatibility
         with: |-
           {
             "image-tag": ${{ toJSON(inputs.image-tag) }},
-            "install-awslocal": ${{ toJSON(inputs.install-awslocal) }},
             "use-pro": ${{ toJSON(inputs.use-pro) }},
             "configuration": ${{ toJSON(inputs.configuration) }},
             "ci-project": ${{ toJSON(inputs.ci-project) }},

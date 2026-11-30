@@ -26,8 +26,7 @@ jobs:
           uses: LocalStack/setup-localstack@${{ env.GH_ACTION_VERSION }}
           with: |-
             {
-              "image-tag": "3.2.0",
-              "install-awslocal": "true",
+              "image-tag": "latest",
               "configuration": "DEBUG=1",
             }
         env:
@@ -38,7 +37,7 @@ jobs:
       - name: Run Version Test Against LocalStack
         run: |
           LS_VERSION=$(docker ps | grep localstack | cut -d " " -f4 | cut -d ":" -f2)
-          exit $(test "x${LS_VERSION}" = "x3.2.0")
+          exit $(test "x${LS_VERSION}" = "xlatest")
 
   skip-pull-test:
     name: 'Test skip-pull uses a locally present image'
@@ -47,7 +46,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
 
       - name: Pre-pull the image locally
-        run: docker pull localstack/localstack-pro:3.2.0
+        run: docker pull localstack/localstack-pro:latest
         env:
           LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
 
@@ -57,8 +56,7 @@ jobs:
           uses: LocalStack/setup-localstack@${{ env.GH_ACTION_VERSION }}
           with: |-
             {
-              "image-tag": "3.2.0",
-              "install-awslocal": "true",
+              "image-tag": "latest",
               "skip-pull": "true"
             }
         env:
@@ -68,7 +66,7 @@ jobs:
       - name: Assert LocalStack is running from the local image
         run: |
           LS_VERSION=$(docker ps | grep localstack | cut -d " " -f4 | cut -d ":" -f2)
-          exit $(test "x${LS_VERSION}" = "x3.2.0")
+          exit $(test "x${LS_VERSION}" = "xlatest")
 
   cloud-pods-save-test:
     name: 'Test Cloud Pods Action'
@@ -86,7 +84,6 @@ jobs:
           with: |-
             {
               "image-tag": "latest",
-              "install-awslocal": "true",
               "configuration": "DEBUG=1",
             }
         env:
@@ -99,8 +96,8 @@ jobs:
 
       - name: Run AWS commands
         run: |
-          awslocal s3 mb s3://test
-          awslocal sqs create-queue --queue-name test-queue
+          lstk aws s3 mb s3://test
+          lstk aws sqs create-queue --queue-name test-queue
 
       - name: Save the Cloud Pod 
         uses: jenseng/dynamic-uses@8bc24f0360175e710da532c4d19eafdbed489a06 # v1
@@ -117,7 +114,7 @@ jobs:
 
       - name: Verify Cloud Pod
         run: |
-          localstack pod list | grep ${{ steps.pod_name.outputs.name }}
+          lstk --non-interactive snapshot list | grep ${{ steps.pod_name.outputs.name }}
         env:
           LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
       
@@ -137,7 +134,6 @@ jobs:
           with: |-
             {
               "image-tag": "latest",
-              "install-awslocal": "true",
               "configuration": "DEBUG=1",
               "state-name": "${{ needs.cloud-pods-save-test.outputs.pod-name }}",
               "state-action": "load"
@@ -149,12 +145,12 @@ jobs:
       - name: Verify loaded resources
         run: |
           echo "Verifying S3 bucket..."
-          awslocal s3 ls | grep "test"
+          lstk aws s3 ls | grep "test"
           echo "Verifying SQS queue..."
-          awslocal sqs list-queues | grep "test-queue"
+          lstk aws sqs list-queues | grep "test-queue"
 
       - name: Clean up remote pod
-        run: localstack pod delete ${{ needs.cloud-pods-save-test.outputs.pod-name }}
+        run: lstk --non-interactive snapshot remove "pod:${{ needs.cloud-pods-save-test.outputs.pod-name }}" --force
         env:
           LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
 
@@ -162,7 +158,7 @@ jobs:
       - name: Verify successful cleanup of Cloud Pod
         run: |
           echo "Verifying that the pod has been deleted..."
-          if localstack pod list | grep -q ${{ needs.cloud-pods-save-test.outputs.pod-name }}; then
+          if lstk --non-interactive snapshot list | grep -q ${{ needs.cloud-pods-save-test.outputs.pod-name }}; then
             echo "Cleanup failed! Pod ${{ needs.cloud-pods-save-test.outputs.pod-name }} was not deleted."
             exit 1
           fi
@@ -185,7 +181,6 @@ jobs:
           with: |-
             {
               "image-tag": "latest",
-              "install-awslocal": "true",
               "configuration": "DEBUG=1",
             }
         env:
@@ -194,8 +189,8 @@ jobs:
       
       - name: Run AWS commands
         run: |
-          awslocal s3 mb s3://test-local
-          awslocal sqs create-queue --queue-name test-queue-local
+          lstk aws s3 mb s3://test-local
+          lstk aws sqs create-queue --queue-name test-queue-local
 
       - name: Save the State Artifact
         uses: jenseng/dynamic-uses@8bc24f0360175e710da532c4d19eafdbed489a06 # v1
@@ -226,7 +221,6 @@ jobs:
           with: |-
             {
               "image-tag": "latest",
-              "install-awslocal": "true",
               "configuration": "DEBUG=1",
               "state-name": "local-pods-test",
               "state-action": "load",
@@ -239,6 +233,6 @@ jobs:
       - name: Run AWS Commands
         run: |
           echo "Verifying S3 bucket..."
-          awslocal s3 ls | grep "test-local"
+          lstk aws s3 ls | grep "test-local"
           echo "Verifying SQS queue..."
-          awslocal sqs list-queues | grep "test-queue-local"
+          lstk aws sqs list-queues | grep "test-queue-local"

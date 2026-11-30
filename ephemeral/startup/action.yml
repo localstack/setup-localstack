@@ -138,6 +138,20 @@ runs:
 
         echo "Created preview environment with endpoint URL: $endpointUrl"
 
+        # The API can return the instance before it serves requests, and `lstk aws` (e.g. in
+        # preview-cmd) health-checks the endpoint first and fails fast, so wait until it is ready.
+        waitTimeout=${LS_WAIT_TIMEOUT:-180}
+        echo "Waiting up to ${waitTimeout}s for the preview environment to become ready ..."
+        deadline=$((SECONDS + waitTimeout))
+        until curl -sf -o /dev/null --max-time 10 "$endpointUrl/_localstack/health"; do
+          if [ $SECONDS -ge $deadline ]; then
+            echo "Error: preview environment at $endpointUrl was not ready after ${waitTimeout}s."
+            exit 1
+          fi
+          sleep 3
+        done
+        echo "Preview environment is ready."
+
         echo $endpointUrl > ./ls-preview-url.txt
         echo "LS_PREVIEW_URL=$endpointUrl" >> $GITHUB_ENV
         echo "AWS_ENDPOINT_URL=$endpointUrl" >> $GITHUB_ENV

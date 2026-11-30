@@ -7,9 +7,9 @@ inputs:
     required: true
     default: 'latest'
   install-awslocal:
-    description: 'Whether to install the `awslocal` CLI into the environment'
-    required: true
-    default: 'true'
+    description: 'Deprecated, no effect. Use `lstk aws` instead of `awslocal`.'
+    required: false
+    default: 'false'
   use-pro:
     description: 'Deprecated. Whether to use LocalStack Pro (requires a valid CI Auth Token)'
     required: false
@@ -27,7 +27,7 @@ inputs:
     required: false
     default: 'false'
   skip-pull:
-    description: 'Skip pulling the LocalStack Docker image. Use when the image is already present locally (e.g. restored from a CI cache via `docker load`). LocalStack start still pulls the image if it is genuinely missing.'
+    description: 'Deprecated, no effect. `lstk start` always checks the registry and falls back to a locally present image (e.g. restored from a CI cache via `docker load`) if the pull fails.'
     required: false
     default: 'false'
 
@@ -58,10 +58,6 @@ runs:
       uses: jenseng/dynamic-uses@5175289a9a87978dcfcb9cf512b821d23b2a53eb # v1
       with:
         uses: ${{ env.GH_ACTION_ROOT }}/tools
-        with: |-
-          {
-            "install-awslocal": ${{ toJSON(inputs.install-awslocal) }},
-          }
 
     - name: Start LocalStack
       run: |
@@ -72,29 +68,86 @@ runs:
           if [ "x$LOCALSTACK_AUTH_TOKEN" = "x" -a "x$LOCALSTACK_API_KEY" = "x" ]; then
             echo "WARNING: LocalStack Auth Token not detected, please verify your configuration..."
           fi
-          CONFIGURATION="DNS_ADDRESS=127.0.0.1 ${CONFIGURATION}"
           IMAGE_NAME="${IMAGE_NAME:-localstack/localstack-pro:${IMAGE_TAG}}"
         else
           IMAGE_NAME="${IMAGE_NAME:-localstack/localstack:${IMAGE_TAG}}"
         fi
 
-        CONFIGURATION="IMAGE_NAME=${IMAGE_NAME} ${CONFIGURATION}"
-        if [ "$SKIP_PULL" != "true" ]; then
-          docker pull ${IMAGE_NAME} &
+        # lstk reads the auth token from LOCALSTACK_AUTH_TOKEN only. It also forwards every
+        # LOCALSTACK_* variable into the container, and older images (e.g. 3.2.0) fail to
+        # start when LOCALSTACK_API_KEY is present, so drop it after the fallback.
+        if [ "x$LOCALSTACK_AUTH_TOKEN" = "x" -a "x$LOCALSTACK_API_KEY" != "x" ]; then
+          export LOCALSTACK_AUTH_TOKEN="$LOCALSTACK_API_KEY"
         fi
-        export CI_PROJECT=${{ inputs.ci-project }}
-        eval "${CONFIGURATION} localstack start -d"
+        unset LOCALSTACK_API_KEY
 
-        if [ "$SKIP_WAIT" = false ]; then
-          localstack wait -t ${LS_WAIT_TIMEOUT:-30}  # Let users configure the timeout via env variable
+        toml_escape() {
+          local value="${1//\\/\\\\}"
+          printf '%s' "${value//\"/\\\"}"
+        }
+
+        # `configuration` is a space-separated list of KEY=VALUE pairs (shell quoting allowed).
+        # Translate it into an lstk env profile so every variable reaches the container.
+        ENV_LINES=""
+        if [ "$USE_PRO" = true ]; then
+          ENV_LINES+="DNS_ADDRESS = \"127.0.0.1\""$'\n'
+        fi
+        if [ -n "$CI_PROJECT" ]; then
+          ENV_LINES+="CI_PROJECT = \"$(toml_escape "$CI_PROJECT")\""$'\n'
+        fi
+        eval "set -- ${CONFIGURATION}"
+        for pair in "$@"; do
+          key="${pair%%=*}"
+          value="${pair#*=}"
+          if [ "$key" = "$pair" ] || ! [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+            echo "ERROR: invalid configuration entry '${pair}', expected KEY=VALUE"
+            exit 1
+          fi
+          if [ "$key" = "IMAGE_NAME" ]; then
+            IMAGE_NAME="$value"
+            continue
+          fi
+          ENV_LINES+="${key} = \"$(toml_escape "$value")\""$'\n'
+        done
+
+        if [ "$SKIP_PULL" = "true" ]; then
+          echo "NOTE: lstk always checks the registry for ${IMAGE_NAME} and falls back to the local image if the pull fails."
+        fi
+
+        LSTK_CONFIG_FILE="$(lstk config path --non-interactive)"
+        mkdir -p "$(dirname "$LSTK_CONFIG_FILE")"
+        {
+          echo '[[containers]]'
+          echo 'type = "aws"'
+          echo "image = \"$(toml_escape "$IMAGE_NAME")\""
+          echo 'port = "4566"'
+          echo 'env = ["setup_localstack"]'
+          echo
+          echo '[env.setup_localstack]'
+          printf '%s' "$ENV_LINES"
+        } > "$LSTK_CONFIG_FILE"
+        echo "Wrote lstk configuration to ${LSTK_CONFIG_FILE}"
+
+        START_ARGS=(--non-interactive start)
+        if [ -n "$LS_WAIT_TIMEOUT" ]; then
+          START_ARGS+=(--timeout "${LS_WAIT_TIMEOUT}s")  # Let users configure the timeout via env variable
+        fi
+
+        if [ "$SKIP_WAIT" = true ]; then
+          # lstk start blocks until LocalStack is ready, so run it in the background
+          LSTK_START_LOG="${RUNNER_TEMP:-/tmp}/lstk-start.log"
+          nohup lstk "${START_ARGS[@]}" > "$LSTK_START_LOG" 2>&1 &
+          echo "Starting LocalStack in the background, logs at ${LSTK_START_LOG}"
+        else
+          lstk "${START_ARGS[@]}"
         fi
 
       shell: bash
       env:
         IMAGE_TAG: ${{ inputs.image-tag }}
-        INSTALL_AWSLOCAL: ${{ inputs.install-awslocal }}
         USE_PRO: ${{ inputs.use-pro }}
         CONFIGURATION: ${{ inputs.configuration }}
+        CI_PROJECT: ${{ inputs.ci-project }}
         SKIP_WAIT: ${{ inputs.skip-wait }}
         SKIP_PULL: ${{ inputs.skip-pull }}
 
