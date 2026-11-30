@@ -32,8 +32,8 @@ jobs:
           LOCALSTACK_API_KEY: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
           GH_ACTION_VERSION: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.sha) || github.ref_name }}
           PREVIEW_CMD: |-
-            awslocal s3 mb s3://test-bucket
-            awslocal sqs create-queue --queue-name=test-queue
+            lstk aws s3 mb s3://test-bucket
+            lstk aws sqs create-queue --queue-name=test-queue
             echo "Deploy is done."
         
       - name: Assert mailhog is installed

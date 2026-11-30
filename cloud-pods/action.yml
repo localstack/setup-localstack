@@ -16,12 +16,16 @@ runs:
   steps:
     - 
       run: |
+        if [ "x$LOCALSTACK_AUTH_TOKEN" = "x" -a "x$LOCALSTACK_API_KEY" != "x" ]; then
+          export LOCALSTACK_AUTH_TOKEN="$LOCALSTACK_API_KEY"
+        fi
+        unset LOCALSTACK_API_KEY
         if [ "$ACTION" = "save" ]; then
           echo "Saving Cloud Pod $NAME"
-          localstack pod save $NAME
+          lstk --non-interactive save "pod:$NAME"
         elif [ "$ACTION" = "load" ]; then
           echo "Loading Cloud Pod $NAME"
-          localstack pod load --yes $NAME
+          lstk --non-interactive load "pod:$NAME"
         else
           echo "Invalid action: $ACTION"
           exit 1

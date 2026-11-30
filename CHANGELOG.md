@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+
+### Breaking Changes
+
+- **Moved from the Python `localstack` CLI to [`lstk`](https://github.com/localstack/lstk).** The action installs `lstk` (via npm, or Homebrew as a fallback) instead of `pip install localstack`, and uses it to start LocalStack and to save/load state. The `localstack` command is no longer installed; replace later `localstack pod ...` / `localstack state ...` calls with `lstk save`/`lstk load`/`lstk snapshot`, or install the Python CLI yourself.
+- **Local state artifacts are now `<state-name>.snapshot`** instead of `<state-name>.zip`. Loading still accepts `.zip` artifacts saved by earlier versions.
+- **`awslocal` is no longer installed.** Use `lstk aws ...` instead of `awslocal ...`; it runs the `aws` CLI (preinstalled on GitHub-hosted runners) against LocalStack and honours `AWS_ENDPOINT_URL`, e.g. for Ephemeral Instances.
+- **The startup step writes the `lstk` config file** (`lstk config path`) to pass the image and `configuration` variables to the container. On self-hosted runners this replaces any existing `lstk` config for the runner user.
+
+### Deprecated
+
+- **`install-awslocal` has no effect.** See above.
+- **`skip-pull` has no effect.** `lstk start` always checks the registry and falls back to a locally present image if the pull fails.
+
 ## [0.3.2]
 
 ### Notes
